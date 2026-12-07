@@ -1,5 +1,5 @@
 use super::{FieldOfView, PixelScale};
-use crate::{Objects, Observer, Photometry, SeeingBuilder, Star};
+use crate::{ExtendedObjects, Objects, Observer, Photometry, SeeingBuilder, Star};
 
 #[derive(Clone, Debug)]
 /// Field builder
@@ -24,6 +24,7 @@ pub struct FieldBuilder<T: Observer> {
     pub(super) field_of_view: FieldOfView,
     pub(super) photometry: Vec<Photometry>,
     pub(super) objects: Objects,
+    pub(super) extended: ExtendedObjects,
     pub(super) exposure: f64,
     pub(super) poisson_noise: bool,
     pub(super) observer: T,
@@ -41,6 +42,7 @@ impl<T: Observer> FieldBuilder<T> {
             field_of_view: 101.into(),
             photometry: vec!["V".into()],
             objects: Star::default().into(),
+            extended: Default::default(),
             exposure: 1f64,
             poisson_noise: false,
             observer,
@@ -80,6 +82,18 @@ impl<T: Observer> FieldBuilder<T> {
     pub fn objects<O: Into<Objects>>(self, objects: O) -> Self {
         Self {
             objects: objects.into(),
+            ..self
+        }
+    }
+    /// Sets the [extended objects](ExtendedObjects) (galaxies, nebulae, ...)
+    ///
+    /// The extended objects are added to the point sources; use `.objects(vec![])`
+    /// for a field of extended objects only.
+    /// Their image is the convolution of their surface brightness with the on-axis
+    /// point spread function, assuming the latter does not vary across the field.
+    pub fn extended<E: Into<ExtendedObjects>>(self, extended: E) -> Self {
+        Self {
+            extended: extended.into(),
             ..self
         }
     }

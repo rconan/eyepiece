@@ -47,11 +47,12 @@ where
     where
         S: Serializer,
     {
-        let mut s = serializer.serialize_struct("Field", 8)?;
+        let mut s = serializer.serialize_struct("Field", 9)?;
         s.serialize_field("pixel_scale", &self.pixel_scale)?;
         s.serialize_field("field_of_view", &self.field_of_view)?;
         s.serialize_field("photometry", &self.photometry)?;
         s.serialize_field("objects", &self.objects)?;
+        s.serialize_field("extended", &self.extended)?;
         s.serialize_field("exposure", &self.exposure)?;
         s.serialize_field("poisson_noise", &self.poisson_noise)?;
         s.serialize_field("observer", &self.observer)?;
@@ -67,11 +68,12 @@ where
     where
         S: Serializer,
     {
-        let mut s = serializer.serialize_struct("Field", 8)?;
+        let mut s = serializer.serialize_struct("Field", 9)?;
         s.serialize_field("pixel_scale", &self.pixel_scale)?;
         s.serialize_field("field_of_view", &self.field_of_view)?;
         s.serialize_field("photometry", &self.photometry)?;
         s.serialize_field("objects", &self.objects)?;
+        s.serialize_field("extended", &self.extended)?;
         s.serialize_field("exposure", &self.exposure)?;
         s.serialize_field("poisson_noise", &self.poisson_noise)?;
         s.serialize_field("observer", &self.observer)?;
@@ -87,11 +89,12 @@ where
     where
         S: Serializer,
     {
-        let mut s = serializer.serialize_struct("Field", 8)?;
+        let mut s = serializer.serialize_struct("Field", 9)?;
         s.serialize_field("pixel_scale", &self.pixel_scale)?;
         s.serialize_field("field_of_view", &self.field_of_view)?;
         s.serialize_field("photometry", &self.photometry)?;
         s.serialize_field("objects", &self.objects)?;
+        s.serialize_field("extended", &self.extended)?;
         s.serialize_field("exposure", &self.exposure)?;
         s.serialize_field("poisson_noise", &self.poisson_noise)?;
         s.serialize_field("observer", &self.observer)?;

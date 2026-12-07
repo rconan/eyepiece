@@ -73,15 +73,16 @@ where
                     let fr_x0 = -y.to_radians() - x0 * alpha;
                     let fr_y0 = x.to_radians() - y0 * alpha;
                     // image fractional translation by Fourier interpolation
+            // (the pupil phase is exp(-2iπ(x hx + y hy)), hence the minus sign)
                     let shift = if intensity_sampling % 2 == 0 {
                         Some((
-                            0.5 / pupil_size + fr_x0 / self.photometry.wavelength,
-                            0.5 / pupil_size + fr_y0 / self.photometry.wavelength,
+                            0.5 / pupil_size - fr_x0 / self.photometry.wavelength,
+                            0.5 / pupil_size - fr_y0 / self.photometry.wavelength,
                         ))
                     } else {
                         Some((
-                            fr_x0 / self.photometry.wavelength,
-                            fr_y0 / self.photometry.wavelength,
+                            -fr_x0 / self.photometry.wavelength,
+                            -fr_y0 / self.photometry.wavelength,
                         ))
                     };
                     let mut observing_mode = self.observing_mode.clone();
@@ -129,6 +130,9 @@ where
             }
         }
         bar.as_ref().map(|b| b.finish());
+
+        // extended objects
+        self.add_extended(&mut buffer, intensity_sampling, n_dft, alpha);
 
         let m = b as usize;
         if m == 1 {

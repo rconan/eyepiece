@@ -17,65 +17,12 @@
 //! python3 examples/roman-vs-gmt/render.py
 //! ```
 
-use std::{env, fmt::Display, fs, io::Write, path::Path};
+use std::{env, fs, io::Write, path::Path};
 
-use eyepiece::{Builder, Field, FieldBuilder, Gmt, Observer, PixelScale, Star};
+use eyepiece::{Builder, Field, FieldBuilder, Gmt, Observer, PixelScale, Roman, Star};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use skyangle::{Conversion, SkyAngle};
-
-/// Nancy Grace Roman Space Telescope pupil
-#[derive(Debug, Clone, Copy)]
-pub struct Roman {
-    diameter: f64,
-    obscuration_radius: f64,
-    strut_width: f64,
-    n_strut: usize,
-}
-impl Roman {
-    pub fn new() -> Self {
-        Self {
-            diameter: 2.36,
-            obscuration_radius: 0.303 * 2.36 * 0.5,
-            strut_width: 0.05,
-            n_strut: 6,
-        }
-    }
-}
-impl Observer for Roman {
-    fn diameter(&self) -> f64 {
-        self.diameter
-    }
-    fn inside_pupil(&self, x: f64, y: f64) -> bool {
-        let r = x.hypot(y);
-        if r > 0.5 * self.diameter || r < self.obscuration_radius {
-            return false;
-        }
-        // spider struts (radial, every 60deg, starting at 30deg)
-        for k in 0..self.n_strut {
-            let o = std::f64::consts::PI * (2. * k as f64 / self.n_strut as f64 + 1. / 6.);
-            let (s, c) = o.sin_cos();
-            let along = x * c + y * s;
-            let across = -x * s + y * c;
-            if along > 0. && across.abs() < 0.5 * self.strut_width {
-                return false;
-            }
-        }
-        true
-    }
-}
-impl Display for Roman {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Roman: {}m diameter ({:.3}m diameter obscuration, {} struts), {:.3}m^2 collection area",
-            self.diameter,
-            2. * self.obscuration_radius,
-            self.n_strut,
-            self.area()
-        )
-    }
-}
 
 /// Plummer-profile cluster with a power-law luminosity function dN/dm ∝ 10^(slope m)
 fn cluster(
@@ -126,7 +73,7 @@ fn main() -> anyhow::Result<()> {
     let band = "H";
     let exposure = 3600f64;
     let fov = 6f64; // arcsec
-    let roman_pixel = 0.11; // arcsec
+    let roman_pixel = Roman::WFI_PIXEL_SCALE; // arcsec
 
     let roman = Roman::new();
     let gmt = Gmt::new();

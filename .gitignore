@@ -10,3 +10,4 @@ Cargo.lock
 *.f64
 api/examples/roman-vs-gmt/data/
 api/examples/roman-vs-gmt/summary.json
+api/examples/roman-vs-gmt-galaxies/data/

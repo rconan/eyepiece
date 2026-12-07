@@ -2,7 +2,11 @@ use std::path::Path;
 
 use image::{ImageResult, Rgb, RgbImage};
 
-use crate::{Field, Intensity, Observer, Observing, ObservingModes, PixelScale, SaveOptions};
+use crate::{
+    Field, Intensity, Observer, Observing, ObservingModes, PixelScale, SaveOptions, Star, ZpDft,
+};
+use num_complex::Complex;
+use rand_distr::{Distribution, Poisson};
 
 pub fn shift_and_add(buffer: &mut [f64], x0: f64, y0: f64, n: i32, intensity: Vec<f64>) {
     let i0 = x0 as i32;
@@ -58,6 +62,82 @@ pub fn binning(intensity_sampling: usize, m: usize, buffer: Vec<f64>) -> Vec<f64
         }
     }
     image
+}
+
+impl<T, M> Field<T, M>
+where
+    T: Observer,
+    M: ObservingModes,
+    Observing<M>: Intensity,
+{
+    /// Adds the image of the extended objects to the intensity `buffer`
+    ///
+    /// The extended objects surface brightness is rendered on the `n x n` intensity grid
+    /// with pixel size `alpha` [rad] and convolved with the on-axis point spread function.
+    pub(super) fn add_extended(&mut self, buffer: &mut [f64], n: usize, n_dft: usize, alpha: f64) {
+        if self.extended.is_empty() {
+            return;
+        }
+        log::info!("computing the image of {} extended objects", self.extended.len());
+        let area = self.observer.area();
+        // surface brightness model in photons per pixel
+        let mut model = vec![0f64; n * n];
+        for obj in self.extended.iter() {
+            let n_photon = self.photometry.n_photon(obj.magnitude()) * self.exposure * area;
+            model
+                .iter_mut()
+                .zip(obj.render(n, alpha))
+                .for_each(|(m, o)| *m += o * n_photon);
+        }
+        // on-axis PSF, peak at (n/2,n/2), normalized to a unit total flux
+        self.observing_mode
+            .init_fft(n_dft, self.observer.resolution());
+        let pupil = self.observer.pupil(None);
+        let psf_norm = self.observer.resolution().powi(2) / area;
+        let psf: Vec<f64> = self
+            .observing_mode
+            .intensity(pupil, n, &Star::default())
+            .unwrap()
+            .into_iter()
+            .map(|x| x * psf_norm)
+            .collect();
+        // FFT convolution, zero-padded to avoid wrap-around
+        let n_fft = 2 * n;
+        let to_cpx = |x: Vec<f64>| -> Vec<Complex<f64>> {
+            x.into_iter().map(|x| Complex::new(x, 0.)).collect()
+        };
+        let model_sum: f64 = model.iter().sum();
+        let psf_sum: f64 = psf.iter().sum();
+        let mut fft = ZpDft::forward(n_fft);
+        let model_spectrum = fft.reset().zero_padding(to_cpx(model)).process().buffer();
+        let psf_spectrum = fft.reset().zero_padding(to_cpx(psf)).process().buffer();
+        let product: Vec<Complex<f64>> = model_spectrum
+            .iter()
+            .zip(&psf_spectrum)
+            .map(|(m, p)| m * p)
+            .collect();
+        let mut ifft = ZpDft::inverse(n_fft);
+        ifft.zero_padding(product).process();
+        // circular convolution preserves the total flux: sets the FFT normalization
+        let scale = model_sum * psf_sum / ifft.real().iter().sum::<f64>();
+        let mut image: Vec<f64> = ifft
+            .shift()
+            .crop(n)
+            .real()
+            .into_iter()
+            .map(|x| (x * scale).max(0.))
+            .collect();
+        if self.poisson_noise {
+            let mut rng = rand::thread_rng();
+            image.iter_mut().filter(|i| **i > 0.).for_each(|i| {
+                *i = Poisson::new(*i).unwrap().sample(&mut rng);
+            });
+        }
+        buffer
+            .iter_mut()
+            .zip(image)
+            .for_each(|(b, i)| *b += i);
+    }
 }
 
 #[cfg(feature = "parallel")]
@@ -149,5 +229,103 @@ impl FieldImage {
             .iter()
             .flat_map(|i| lut.eval_continuous(*i).into_array().to_vec())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Builder, Field, FieldBuilder, Gmt, Hst, PixelScale, Sersic, Star};
+    use skyangle::SkyAngle;
+
+    /// A Sérsic profile much smaller than the diffraction limit must image like a star
+    fn point_like<T: crate::Observer + std::fmt::Display>(tel: T, n: usize) {
+        let mag = 10.;
+        let mut star: Field<T> = FieldBuilder::new(tel.clone())
+            .pixel_scale(PixelScale::NyquistFraction(2))
+            .field_of_view(n)
+            .photometry("H")
+            .build();
+        // on even grids the origin is a pixel corner: moves the source to a pixel center
+        // (on a corner, the pixel-integrated galaxy is slightly blurred w.r.t. the star)
+        let h = if n % 2 == 0 { 0.5 * star.resolution() } else { 0. };
+        let xy = (SkyAngle::Radian(h), SkyAngle::Radian(h));
+        star.objects = Star::new(xy).magnitude(mag).into();
+        let star_img = star.intensity(None);
+        let galaxy = Sersic::new(SkyAngle::MilliArcsec(0.005), 1.)
+            .magnitude(mag)
+            .center(xy);
+        let mut gal: Field<T> = FieldBuilder::new(tel)
+            .pixel_scale(PixelScale::NyquistFraction(2))
+            .field_of_view(n)
+            .photometry("H")
+            .objects(vec![])
+            .extended(galaxy)
+            .build();
+        let gal_img = gal.intensity(None);
+        let (s, g): (f64, f64) = (star_img.iter().sum(), gal_img.iter().sum());
+        let peak = star_img.iter().cloned().fold(0., f64::max);
+        let max_diff = star_img
+            .iter()
+            .zip(&gal_img)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0., f64::max);
+        let centroid = |img: &[f64]| -> (f64, f64) {
+            let (mut cx, mut cy, mut t) = (0., 0., 0.);
+            for (k, v) in img.iter().enumerate() {
+                cx += (k % n) as f64 * v;
+                cy += (k / n) as f64 * v;
+                t += v;
+            }
+            (cx / t, cy / t)
+        };
+        let (cs, cg) = (centroid(&star_img), centroid(&gal_img));
+        assert!((cs.0 - cg.0).abs() < 1e-2 && (cs.1 - cg.1).abs() < 1e-2, "{cs:?} vs {cg:?}");
+        println!("flux star {s:.4e}, galaxy {g:.4e}; max diff / peak {:.2e}", max_diff / peak);
+        assert!((s - g).abs() / s < 1e-3);
+        assert!(max_diff / peak < 1e-2);
+    }
+
+    /// Stars at sub-pixel positions must land where requested
+    /// (x along increasing columns, y along decreasing rows)
+    #[test]
+    fn star_subpixel_position() {
+        for n in [64usize, 65] {
+            for f in [0.3, 0.5, 0.7, 1.0, -0.4] {
+                let field: Field<Hst> = FieldBuilder::new(Hst::new())
+                    .pixel_scale(PixelScale::NyquistFraction(2))
+                    .field_of_view(n)
+                    .build();
+                let a = field.resolution();
+                let mut field: Field<Hst> = FieldBuilder::new(Hst::new())
+                    .pixel_scale(PixelScale::NyquistFraction(2))
+                    .field_of_view(n)
+                    .objects(Star::new((SkyAngle::Radian(f * a), SkyAngle::Radian(-2. * f * a))))
+                    .build();
+                let img = field.intensity(None);
+                let (mut cx, mut cy, mut t) = (0., 0., 0.);
+                for (k, v) in img.iter().enumerate() {
+                    cx += (k % n) as f64 * v;
+                    cy += (k / n) as f64 * v;
+                    t += v;
+                }
+                let c = 0.5 * (n as f64 - 1.);
+                let (col, row) = (cx / t - c, cy / t - c);
+                assert!((col - f).abs() < 0.02, "n={n}: column {col} vs {f}");
+                assert!((row - 2. * f).abs() < 0.02, "n={n}: row {row} vs {}", 2. * f);
+            }
+        }
+    }
+
+    #[test]
+    fn point_like_sersic_hst_odd() {
+        point_like(Hst::new(), 65);
+    }
+    #[test]
+    fn point_like_sersic_hst_even() {
+        point_like(Hst::new(), 64);
+    }
+    #[test]
+    fn point_like_sersic_gmt() {
+        point_like(Gmt::new(), 128);
     }
 }

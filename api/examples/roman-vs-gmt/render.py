@@ -106,7 +106,7 @@ for col, tel in enumerate(("roman", "gmt")):
     d = images[tel]
     s = stretch(d["img"], d["sigma"])
     ax = axs[0, col]
-    ax.imshow(s, cmap=CMAP, origin="lower", extent=extent(d["n"], d["pix"]), interpolation="nearest")
+    ax.imshow(s, cmap=CMAP, origin="upper", extent=extent(d["n"], d["pix"]), interpolation="nearest")
     ax.set_title(LABEL[tel], color="white", fontsize=13)
     ax.set_xlabel("arcsec")
     for name, (cx, cy), w in zooms:
@@ -116,9 +116,9 @@ for col, tel in enumerate(("roman", "gmt")):
         ax = axs[row, col]
         ex = extent(d["n"], d["pix"])
         xs = np.linspace(ex[0], ex[1], d["n"])
-        cut = np.ix_(np.abs(xs - cy) <= w / 2, np.abs(xs - cx) <= w / 2)
+        cut = np.ix_(np.abs(-xs - cy) <= w / 2, np.abs(xs - cx) <= w / 2)
         zs = stretch(d["img"], d["sigma"], top=np.arcsinh(d["img"][cut] / (3 * d["sigma"])).max())
-        ax.imshow(zs, cmap=CMAP, origin="lower", extent=extent(d["n"], d["pix"]), interpolation="nearest")
+        ax.imshow(zs, cmap=CMAP, origin="upper", extent=extent(d["n"], d["pix"]), interpolation="nearest")
         ax.set_xlim(cx - w / 2, cx + w / 2)
         ax.set_ylim(cy - w / 2, cy + w / 2)
         ax.set_title(f"{name} ({w:g}\"×{w:g}\")", color="cyan", fontsize=11)

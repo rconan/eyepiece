@@ -6,6 +6,8 @@ mod gmt;
 pub use gmt::Gmt;
 mod jwst;
 pub use jwst::{Hexagon, Jwst};
+mod roman;
+pub use roman::Roman;
 
 use crate::Observer;
 

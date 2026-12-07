@@ -36,13 +36,16 @@ use num_traits::Zero;
 mod zpdft;
 pub use zpdft::ZpDft;
 mod telescope;
-pub use telescope::{Gmt, Hexagon, Hst, Jwst, Telescope, TelescopeBuilder};
+pub use telescope::{Gmt, Hexagon, Hst, Jwst, Roman, Telescope, TelescopeBuilder};
 mod photometry;
 pub use photometry::{PhotometricBands, Photometry};
 mod field;
 pub use field::*;
 mod objects;
-pub use objects::{MagnitudeDistribution, Objects, Star, StarDistribution};
+pub use objects::{
+    ExtendedObject, ExtendedObjects, ImageObject, MagnitudeDistribution, Objects, Sersic, Star,
+    StarDistribution,
+};
 mod seeing;
 pub use seeing::SeeingBuilder;
 mod adaptive_optics;

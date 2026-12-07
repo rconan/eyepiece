@@ -7,7 +7,7 @@ use super::{
     AdaptiveOptics, Builder, DiffractionLimited, FieldBuilder, FieldOfView, Intensity, Observing,
     PixelScale, SeeingLimited,
 };
-use crate::{Objects, Observer, ObservingModes, Photometry};
+use crate::{ExtendedObjects, Objects, Observer, ObservingModes, Photometry};
 
 /// Observer field of regard
 #[derive(Debug)]
@@ -20,6 +20,7 @@ where
     pub(super) field_of_view: FieldOfView,
     pub(super) photometry: Photometry,
     pub(super) objects: Objects,
+    pub(super) extended: ExtendedObjects,
     pub(super) exposure: f64,
     pub(super) poisson_noise: bool,
     pub(crate) observer: T,
@@ -68,6 +69,12 @@ impl<T: Observer + Display, Mode: ObservingModes> Display for Field<T, Mode> {
             f,
             " . star magnitudes: [{magnitude_min:.1},{magnitude_max:.1}]"
         )?;
+        if !self.extended.is_empty() {
+            writeln!(f, " . extended objects #: {}", self.extended.len())?;
+            for obj in self.extended.iter() {
+                writeln!(f, "   . {obj}")?;
+            }
+        }
         writeln!(f, " . exposure time: {}s", self.exposure)
     }
 }
@@ -79,6 +86,7 @@ impl<T: Observer> Builder<Field<T, DiffractionLimited>> for FieldBuilder<T> {
             field_of_view,
             photometry,
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
@@ -90,6 +98,7 @@ impl<T: Observer> Builder<Field<T, DiffractionLimited>> for FieldBuilder<T> {
             field_of_view,
             photometry: photometry[0],
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
@@ -107,6 +116,7 @@ impl<T: Observer> Builder<Field<T, SeeingLimited>> for FieldBuilder<T> {
             field_of_view,
             photometry,
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
@@ -118,6 +128,7 @@ impl<T: Observer> Builder<Field<T, SeeingLimited>> for FieldBuilder<T> {
             field_of_view,
             photometry: photometry[0],
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
@@ -137,6 +148,7 @@ impl<T: Observer> Builder<Field<T, AdaptiveOptics>> for FieldBuilder<T> {
             field_of_view,
             photometry,
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
@@ -149,6 +161,7 @@ impl<T: Observer> Builder<Field<T, AdaptiveOptics>> for FieldBuilder<T> {
             field_of_view,
             photometry: photometry[0],
             objects,
+            extended,
             exposure,
             poisson_noise,
             observer,
