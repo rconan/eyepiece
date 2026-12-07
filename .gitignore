@@ -7,3 +7,6 @@ Cargo.lock
 *.data
 *.pkl
 *.wasm
+*.f64
+api/examples/roman-vs-gmt/data/
+api/examples/roman-vs-gmt/summary.json

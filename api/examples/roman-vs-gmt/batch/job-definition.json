@@ -1,0 +1,17 @@
+{
+  "jobDefinitionName": "eyepiece-roman-vs-gmt",
+  "type": "container",
+  "platformCapabilities": ["EC2"],
+  "timeout": {"attemptDurationSeconds": 7200},
+  "retryStrategy": {"attempts": 1},
+  "containerProperties": {
+    "image": "public.ecr.aws/ubuntu/ubuntu:22.04",
+    "command": ["bash", "-c", "apt-get update -qq && apt-get install -y -qq awscli >/dev/null && aws s3 cp $S3_PREFIX/bin/run.sh /tmp/run.sh && bash /tmp/run.sh"],
+    "jobRoleArn": "arn:aws:iam::378722409401:role/runscripts",
+    "environment": [{"name": "S3_PREFIX", "value": "s3://gmto.rconan/eyepiece/roman-vs-gmt"}],
+    "resourceRequirements": [
+      {"type": "VCPU", "value": "32"},
+      {"type": "MEMORY", "value": "30000"}
+    ]
+  }
+}
