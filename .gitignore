@@ -6,3 +6,4 @@ Cargo.lock
 *.svg
 *.data
 *.pkl
+*.wasm
