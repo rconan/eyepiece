@@ -19,7 +19,7 @@
 
 use std::{env, fs, io::Write, path::Path};
 
-use eyepiece::{Builder, Field, FieldBuilder, Gmt, Observer, PixelScale, Roman, Star};
+use eyepiece::{Builder, Field, FieldBuilder, Gmt, Jwst, Observer, Photometry, PixelScale, Roman, Star};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use skyangle::{Conversion, SkyAngle};
@@ -53,6 +53,20 @@ fn cluster(
         stars.push(Star::new((SkyAngle::Arcsecond(x), SkyAngle::Arcsecond(y))).magnitude(m));
     }
     stars
+}
+
+/// JWST NIRCam short wavelength channel pixel scale [mas]
+const JWST_NIRCAM_SW_PIXEL_MAS: f64 = 31.;
+/// JWST collecting area [m^2] (the eyepiece JWST pupil has no gaps nor struts)
+const JWST_AREA_M2: f64 = 25.4;
+
+/// H band photometry at wavelength `lambda` [m]
+fn h_band_at(lambda: f64) -> Photometry {
+    let mut p: Photometry = "H".into();
+    if let Photometry::H(data) = &mut p {
+        data.wavelength = lambda;
+    }
+    p
 }
 
 fn write_f64(path: &Path, data: &[f64]) -> anyhow::Result<()> {
@@ -115,6 +129,26 @@ fn main() -> anyhow::Result<()> {
             .photometry(band)
             .build();
         psfs.push(("gmt_psf", f.intensity(None), f.resolution()));
+        // PSFs at the pivot wavelength of each instrument filter, for the depth comparison:
+        // Roman WFI F158, JWST NIRCam F150W (31mas pixels), GMT H (MKO)
+        let mut f: Field<Roman> = FieldBuilder::new(roman)
+            .pixel_scale(SkyAngle::Arcsecond(roman_pixel))
+            .field_of_view(SkyAngle::Arcsecond(1.65))
+            .photometry(h_band_at(1.575e-6))
+            .build();
+        psfs.push(("roman_psf_f158", f.intensity(None), f.resolution()));
+        let mut f: Field<Jwst> = FieldBuilder::new(Jwst::new())
+            .pixel_scale(SkyAngle::MilliArcsec(JWST_NIRCAM_SW_PIXEL_MAS))
+            .field_of_view(SkyAngle::Arcsecond(1.65))
+            .photometry(h_band_at(1.501e-6))
+            .build();
+        psfs.push(("jwst_psf_f150w", f.intensity(None), f.resolution()));
+        let mut f: Field<Gmt> = FieldBuilder::new(gmt.clone())
+            .pixel_scale(PixelScale::Nyquist(1))
+            .field_of_view(SkyAngle::Arcsecond(1.65))
+            .photometry(h_band_at(1.635e-6))
+            .build();
+        psfs.push(("gmt_psf_h", f.intensity(None), f.resolution()));
     }
     for (name, psf, _) in &psfs {
         println!("{name}: total flux (mag 0, 1s) = {:.4e} ph", psf.iter().sum::<f64>());
@@ -223,6 +257,7 @@ fn main() -> anyhow::Result<()> {
   "fov_arcsec": {fov},
   "roman": {{"n": {}, "pixel_mas": {}, "area_m2": {}, "diameter_m": {}}},
   "gmt": {{"n": {}, "pixel_mas": {}, "area_m2": {}, "diameter_m": {}}},
+  "jwst": {{"pixel_mas": {JWST_NIRCAM_SW_PIXEL_MAS}, "area_m2": {JWST_AREA_M2}, "model_area_m2": {}, "diameter_m": {}}},
   {}
 }}"#,
         (roman_img.len() as f64).sqrt() as usize,
@@ -233,6 +268,8 @@ fn main() -> anyhow::Result<()> {
         gmt_res.to_mas(),
         gmt.area(),
         gmt.diameter(),
+        Jwst::new().area(),
+        Jwst::new().diameter(),
         psf_meta.join(",\n  ")
     )?;
 
